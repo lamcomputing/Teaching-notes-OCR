@@ -1,0 +1,168 @@
+{
+  "entities": {
+    "Student": {
+      "title": "Student",
+      "description": "Học sinh trong danh sách lớp để khớp tên viết tay từ báo giảng.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "class_name": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "full_name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "other_name": { "type": "string", "maxLength": 120 },
+        "normalized_name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "class_name", "full_name", "normalized_name", "createdAt", "updatedAt"]
+    },
+    "StudentAlias": {
+      "title": "StudentAlias",
+      "description": "Bí danh tên viết tay đã được người duyệt xác nhận cho một lớp.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "class_name": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "handwritten_name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "normalized_handwritten": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "student_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "student_full_name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "class_name", "handwritten_name", "normalized_handwritten", "student_id", "student_full_name", "createdAt"]
+    },
+    "TranslationMemoryEntry": {
+      "title": "TranslationMemoryEntry",
+      "description": "Cặp câu tiếng Anh – tiếng Việt lưu làm ví dụ văn phong cho bộ máy dịch.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "source_en": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "target_vi": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "field_type": { "type": "string", "enum": ["lesson_content", "class_comment", "student_comment"] },
+        "source_origin": { "type": "string", "enum": ["manual", "approved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "source_en", "target_vi", "field_type", "source_origin", "createdAt", "updatedAt"]
+    },
+    "GlossaryTerm": {
+      "title": "GlossaryTerm",
+      "description": "Thuật ngữ tiếng Anh và cách dịch tiếng Việt cố định.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "term_en": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "term_en_lower": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "translation_vi": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "term_en", "term_en_lower", "translation_vi", "createdAt", "updatedAt"]
+    },
+    "CalibrationSample": {
+      "title": "CalibrationSample",
+      "description": "Ảnh báo giảng viết tay chuẩn kèm bản trích xuất và bản dịch tiếng Việt do người làm để huấn luyện ngữ cảnh (few-shot) cho OCR và dịch.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "class_name": { "type": "string", "maxLength": 64 },
+        "image_data_url": { "type": "string", "minLength": 1, "maxLength": 450000 },
+        "expected_date": { "type": "string", "maxLength": 64 },
+        "expected_unit": { "type": "string", "maxLength": 240 },
+        "expected_lesson_en": { "type": "string", "maxLength": 4000 },
+        "expected_lesson_vi": { "type": "string", "maxLength": 4000 },
+        "expected_class_en": { "type": "string", "maxLength": 4000 },
+        "expected_class_vi": { "type": "string", "maxLength": 4000 },
+        "student_examples": { "type": "array" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "image_data_url", "active", "createdAt", "updatedAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Báo giảng đã trích xuất từ ảnh chụp viết tay kèm bản dịch, cờ cảnh báo và trạng thái duyệt.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "code": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "original_filename": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "image_url": { "type": "string", "maxLength": 550000 },
+        "default_class": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["queued", "processing", "needs_review", "approved", "error"] },
+        "progress_stage": { "type": "string", "maxLength": 200 },
+        "progress_percent": { "type": "number" },
+        "error_message": { "type": "string", "maxLength": 1000 },
+        "processing_ms": { "type": "number" },
+        "date_raw": { "type": "string", "maxLength": 100 },
+        "date_value": { "type": "string", "maxLength": 100 },
+        "class_raw": { "type": "string", "maxLength": 100 },
+        "class_name": { "type": "string", "maxLength": 100 },
+        "period_raw": { "type": "string", "maxLength": 64 },
+        "period_value": { "type": "string", "maxLength": 64 },
+        "unit_raw": { "type": "string", "maxLength": 300 },
+        "unit_value": { "type": "string", "maxLength": 300 },
+        "lesson_content_en": { "type": "string", "maxLength": 8000 },
+        "lesson_content_vi": { "type": "string", "maxLength": 8000 },
+        "class_comment_en": { "type": "string", "maxLength": 8000 },
+        "class_comment_vi": { "type": "string", "maxLength": 8000 },
+        "transcription_pass1": { "type": "string", "maxLength": 12000 },
+        "transcription_pass2": { "type": "string", "maxLength": 12000 },
+        "transcription_diffs": { "type": "array" },
+        "flags": { "type": "array" },
+        "confidence": { "type": "object" },
+        "student_comments": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "approvedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "code", "original_filename", "status", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Cấu hình cá nhân cho pipeline OCR (chế độ nhanh/2 lần đọc, lớp mặc định, dùng mẫu chữ viết tay chuẩn).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "double_pass_enabled": { "type": "boolean" },
+        "use_calibration_samples": { "type": "boolean" },
+        "default_class": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "double_pass_enabled", "use_calibration_samples", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Danh sách học sinh thuộc phạm vi người dùng đã đăng nhập."
+    },
+    "/student_aliases/{aliasId}": {
+      "schema": { "$ref": "#/entities/StudentAlias" },
+      "description": "Bí danh tên viết tay theo lớp đã học từ thao tác duyệt."
+    },
+    "/translation_memory/{tmId}": {
+      "schema": { "$ref": "#/entities/TranslationMemoryEntry" },
+      "description": "Bộ nhớ dịch tiếng Anh – tiếng Việt theo loại trường."
+    },
+    "/glossary_terms/{termId}": {
+      "schema": { "$ref": "#/entities/GlossaryTerm" },
+      "description": "Bảng thuật ngữ dịch cố định."
+    },
+    "/calibration_samples/{sampleId}": {
+      "schema": { "$ref": "#/entities/CalibrationSample" },
+      "description": "Ảnh báo giảng viết tay chuẩn kèm bản dịch người làm để tối ưu OCR & dịch thuật."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Báo giảng đã trích xuất và duyệt."
+    },
+    "/user_settings/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Cấu hình OCR của từng người dùng."
+    }
+  }
+}

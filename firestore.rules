@@ -1,0 +1,332 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Helpers ---
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'hieult.oeavietnam@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwnerResource() {
+      return isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isBoundedList(data, key, maxItems) {
+      return !(key in data) || (data[key] is list && data[key].size() <= maxItems);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidStudent(data) {
+      return data.keys().hasAll(['ownerId', 'class_name', 'full_name', 'normalized_name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'class_name', 'full_name', 'other_name', 'normalized_name', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && (data.ownerId == request.auth.uid || isAdmin())
+        && data.class_name is string && data.class_name.size() >= 1 && data.class_name.size() <= 64
+        && data.full_name is string && data.full_name.size() >= 1 && data.full_name.size() <= 160
+        && data.normalized_name is string && data.normalized_name.size() >= 1 && data.normalized_name.size() <= 160
+        && isOptionalString(data, 'other_name', 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentAlias(data) {
+      return data.keys().hasAll(['ownerId', 'class_name', 'handwritten_name', 'normalized_handwritten', 'student_id', 'student_full_name', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'class_name', 'handwritten_name', 'normalized_handwritten', 'student_id', 'student_full_name', 'createdAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && (data.ownerId == request.auth.uid || isAdmin())
+        && data.class_name is string && data.class_name.size() >= 1 && data.class_name.size() <= 64
+        && data.handwritten_name is string && data.handwritten_name.size() >= 1 && data.handwritten_name.size() <= 160
+        && data.normalized_handwritten is string && data.normalized_handwritten.size() >= 1 && data.normalized_handwritten.size() <= 160
+        && data.student_id is string && isValidId(data.student_id)
+        && data.student_full_name is string && data.student_full_name.size() >= 1 && data.student_full_name.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTranslationMemory(data) {
+      return data.keys().hasAll(['ownerId', 'source_en', 'target_vi', 'field_type', 'source_origin', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'source_en', 'target_vi', 'field_type', 'source_origin', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && (data.ownerId == request.auth.uid || isAdmin())
+        && data.source_en is string && data.source_en.size() >= 1 && data.source_en.size() <= 4000
+        && data.target_vi is string && data.target_vi.size() >= 1 && data.target_vi.size() <= 4000
+        && data.field_type in ['lesson_content', 'class_comment', 'student_comment']
+        && data.source_origin in ['manual', 'approved']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGlossaryTerm(data) {
+      return data.keys().hasAll(['ownerId', 'term_en', 'term_en_lower', 'translation_vi', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'term_en', 'term_en_lower', 'translation_vi', 'notes', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && (data.ownerId == request.auth.uid || isAdmin())
+        && data.term_en is string && data.term_en.size() >= 1 && data.term_en.size() <= 200
+        && data.term_en_lower is string && data.term_en_lower.size() >= 1 && data.term_en_lower.size() <= 200
+        && data.translation_vi is string && data.translation_vi.size() >= 1 && data.translation_vi.size() <= 300
+        && isOptionalString(data, 'notes', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCalibrationSample(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'image_data_url', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'class_name', 'image_data_url',
+          'expected_date', 'expected_unit', 'expected_lesson_en', 'expected_lesson_vi',
+          'expected_class_en', 'expected_class_vi', 'student_examples', 'active',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && (data.ownerId == request.auth.uid || isAdmin())
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.image_data_url is string && data.image_data_url.size() >= 1 && data.image_data_url.size() <= 450000
+        && isOptionalString(data, 'class_name', 64)
+        && isOptionalString(data, 'expected_date', 64)
+        && isOptionalString(data, 'expected_unit', 240)
+        && isOptionalString(data, 'expected_lesson_en', 4000)
+        && isOptionalString(data, 'expected_lesson_vi', 4000)
+        && isOptionalString(data, 'expected_class_en', 4000)
+        && isOptionalString(data, 'expected_class_vi', 4000)
+        && isBoundedList(data, 'student_examples', 25)
+        && (!('student_examples' in data) || data.student_examples.size() == 0 || data.student_examples[0] is map)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['ownerId', 'code', 'original_filename', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'code', 'original_filename', 'image_url', 'default_class',
+          'status', 'progress_stage', 'progress_percent', 'error_message', 'processing_ms',
+          'date_raw', 'date_value', 'class_raw', 'class_name',
+          'period_raw', 'period_value', 'unit_raw', 'unit_value',
+          'lesson_content_en', 'lesson_content_vi',
+          'class_comment_en', 'class_comment_vi',
+          'transcription_pass1', 'transcription_pass2', 'transcription_diffs',
+          'flags', 'confidence', 'student_comments',
+          'createdAt', 'updatedAt', 'approvedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && (data.ownerId == request.auth.uid || isAdmin())
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 40
+        && data.original_filename is string && data.original_filename.size() >= 1 && data.original_filename.size() <= 240
+        && isOptionalString(data, 'image_url', 550000)
+        && isOptionalString(data, 'default_class', 64)
+        && data.status in ['queued', 'processing', 'needs_review', 'approved', 'error']
+        && isOptionalString(data, 'progress_stage', 200)
+        && (!('progress_percent' in data) || (data.progress_percent is number && data.progress_percent >= 0 && data.progress_percent <= 100))
+        && isOptionalString(data, 'error_message', 1000)
+        && (!('processing_ms' in data) || (data.processing_ms is number && data.processing_ms >= 0))
+        && isOptionalString(data, 'date_raw', 100)
+        && isOptionalString(data, 'date_value', 100)
+        && isOptionalString(data, 'class_raw', 100)
+        && isOptionalString(data, 'class_name', 100)
+        && isOptionalString(data, 'period_raw', 64)
+        && isOptionalString(data, 'period_value', 64)
+        && isOptionalString(data, 'unit_raw', 300)
+        && isOptionalString(data, 'unit_value', 300)
+        && isOptionalString(data, 'lesson_content_en', 8000)
+        && isOptionalString(data, 'lesson_content_vi', 8000)
+        && isOptionalString(data, 'class_comment_en', 8000)
+        && isOptionalString(data, 'class_comment_vi', 8000)
+        && isOptionalString(data, 'transcription_pass1', 12000)
+        && isOptionalString(data, 'transcription_pass2', 12000)
+        && isBoundedList(data, 'transcription_diffs', 400)
+        && (!('transcription_diffs' in data) || data.transcription_diffs.size() == 0 || data.transcription_diffs[0] is map)
+        && isBoundedList(data, 'flags', 60)
+        && (!('flags' in data) || data.flags.size() == 0 || data.flags[0] is map)
+        && (!('confidence' in data) || data.confidence is map)
+        && isBoundedList(data, 'student_comments', 60)
+        && (!('student_comments' in data) || data.student_comments.size() == 0 || data.student_comments[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isOptionalString(data, 'approvedAt', 64);
+    }
+
+    function isValidUserSettings(data) {
+      return data.keys().hasAll(['ownerId', 'double_pass_enabled', 'use_calibration_samples', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'double_pass_enabled', 'use_calibration_samples', 'default_class', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && (data.ownerId == request.auth.uid || isAdmin())
+        && data.double_pass_enabled is bool
+        && data.use_calibration_samples is bool
+        && isOptionalString(data, 'default_class', 64)
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /students/{studentId} {
+      allow get: if isSignedIn() && isValidId(studentId) && isOwnerResource();
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(studentId) && isValidStudent(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(studentId) && isValidStudent(incoming()) && isOwnerResource()
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['class_name', 'full_name', 'other_name', 'normalized_name', 'updatedAt'])
+        );
+      allow delete: if isSignedIn() && isValidId(studentId) && isOwnerResource();
+    }
+
+    match /student_aliases/{aliasId} {
+      allow get: if isSignedIn() && isValidId(aliasId) && isOwnerResource();
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(aliasId) && isValidStudentAlias(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/students/$(incoming().student_id))
+        && (
+          get(/databases/$(database)/documents/students/$(incoming().student_id)).data.ownerId == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if isSignedIn() && isValidId(aliasId) && isValidStudentAlias(incoming()) && isOwnerResource()
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && exists(/databases/$(database)/documents/students/$(incoming().student_id))
+        && (
+          get(/databases/$(database)/documents/students/$(incoming().student_id)).data.ownerId == request.auth.uid ||
+          isAdmin()
+        )
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['handwritten_name', 'normalized_handwritten', 'student_id', 'student_full_name'])
+        );
+      allow delete: if isSignedIn() && isValidId(aliasId) && isOwnerResource();
+    }
+
+    match /translation_memory/{tmId} {
+      allow get: if isSignedIn() && isValidId(tmId) && isOwnerResource();
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(tmId) && isValidTranslationMemory(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(tmId) && isValidTranslationMemory(incoming()) && isOwnerResource()
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['source_en', 'target_vi', 'field_type', 'source_origin', 'updatedAt'])
+        );
+      allow delete: if isSignedIn() && isValidId(tmId) && isOwnerResource();
+    }
+
+    match /glossary_terms/{termId} {
+      allow get: if isSignedIn() && isValidId(termId) && isOwnerResource();
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(termId) && isValidGlossaryTerm(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(termId) && isValidGlossaryTerm(incoming()) && isOwnerResource()
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['term_en', 'term_en_lower', 'translation_vi', 'notes', 'updatedAt'])
+        );
+      allow delete: if isSignedIn() && isValidId(termId) && isOwnerResource();
+    }
+
+    match /calibration_samples/{sampleId} {
+      allow get: if isSignedIn() && isValidId(sampleId) && isOwnerResource();
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(sampleId) && isValidCalibrationSample(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(sampleId) && isValidCalibrationSample(incoming()) && isOwnerResource()
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'class_name', 'image_data_url',
+            'expected_date', 'expected_unit', 'expected_lesson_en', 'expected_lesson_vi',
+            'expected_class_en', 'expected_class_vi', 'student_examples', 'active', 'updatedAt'
+          ])
+        );
+      allow delete: if isSignedIn() && isValidId(sampleId) && isOwnerResource();
+    }
+
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && isOwnerResource();
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(reportId) && isValidReport(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(reportId) && isValidReport(incoming()) && isOwnerResource()
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          // Action 1: Edit report fields while not approved (or OCR result write)
+          (
+            existing().status != 'approved' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'progress_stage', 'progress_percent', 'error_message', 'processing_ms',
+              'image_url', 'date_raw', 'date_value', 'class_raw', 'class_name',
+              'period_raw', 'period_value', 'unit_raw', 'unit_value',
+              'lesson_content_en', 'lesson_content_vi',
+              'class_comment_en', 'class_comment_vi',
+              'transcription_pass1', 'transcription_pass2', 'transcription_diffs',
+              'flags', 'confidence', 'student_comments', 'approvedAt', 'updatedAt'
+            ])
+          ) ||
+          // Action 2: Unapprove an approved report back to needs_review
+          (
+            existing().status == 'approved' &&
+            incoming().status == 'needs_review' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedAt', 'updatedAt'])
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(reportId) && isOwnerResource();
+    }
+
+    match /user_settings/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow list: if false;
+      allow create: if isSignedIn() && isValidId(userId) && userId == request.auth.uid
+        && isValidUserSettings(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(userId) && (userId == request.auth.uid || isAdmin())
+        && isValidUserSettings(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['double_pass_enabled', 'use_calibration_samples', 'default_class', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /admins/{adminUid} {
+      allow read, write: if false;
+    }
+  }
+}
